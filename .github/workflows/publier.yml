@@ -1,0 +1,50 @@
+name: Mise à jour et publication du site
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 6 * * *"      # tous les jours à 06h17 UTC : cherche les nouveautés (YouTube, Deezer)
+  workflow_dispatch:           # bouton « Run workflow » dans l'onglet Actions
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Chercher les nouveautés et régénérer le site
+        run: node bidew-theme/tools/update-news.js || true
+      - name: Régénérer l'aperçu
+        run: node bidew-theme/tools/build-preview.js
+      - name: Enregistrer les changements
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add -A
+          git diff --cached --quiet || git commit -m "Mise à jour automatique des actualités"
+          git push || true
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: bidew-site
+  deploy:
+    needs: update
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
